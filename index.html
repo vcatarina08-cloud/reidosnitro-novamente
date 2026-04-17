@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Rei dos Nitros PRO</title>
+
+<style>
+body { margin:0; font-family:Arial; background:#eef1f4; }
+#loginPage { display:flex; justify-content:center; align-items:center; height:100vh; }
+.login-box { background:white; padding:30px; width:300px; border-radius:10px; text-align:center; }
+
+input { width:100%; padding:10px; margin:5px 0; }
+button { padding:8px; cursor:pointer; }
+
+.topbar { background:#2f3e4d; color:white; padding:10px; display:flex; justify-content:space-between; align-items:center; }
+.avatar { width:45px; border-radius:50%; }
+
+.menu { font-size:24px; cursor:pointer; position:relative; }
+.dropdown { display:none; position:absolute; right:0; top:35px; background:white; color:black; border-radius:8px; }
+.dropdown div { padding:10px; cursor:pointer; }
+.dropdown div:hover { background:#eee; }
+.show { display:block; }
+
+.container { width:95%; margin:auto; }
+.page { display:none; }
+.active { display:block; }
+
+.card { background:white; padding:15px; border-radius:8px; margin:10px 0; }
+
+table { width:100%; background:white; border-collapse:collapse; }
+td,th { padding:8px; border-bottom:1px solid #ccc; }
+
+.status-dot { width:12px; height:12px; display:inline-block; }
+.status-green { background:green; }
+.status-red { background:red; }
+
+.buy-btn { background:#1976d2; color:white; }
+
+#modalCompra { display:none; position:fixed; width:100%; height:100%; background:rgba(0,0,0,0.5); }
+.modal-box { width:350px; background:white; margin:80px auto; border-radius:10px; }
+.modal-header { background:#555; color:white; padding:10px; }
+.modal-body { padding:15px; }
+.modal-footer { display:flex; justify-content:space-between; padding:10px; }
+
+.valor { color:green; }
+</style>
+</head>
+
+<body>
+
+<div id="loginPage">
+<div class="login-box">
+<h2>Login</h2>
+<input id="inputUser" placeholder="Usuário">
+<input id="inputPass" type="password" placeholder="Senha">
+<button onclick="login()">Entrar</button>
+</div>
+</div>
+
+<div id="app" style="display:none">
+
+<div class="topbar">
+<div>
+<img class="avatar" src="https://i.imgur.com/6VBx3io.png">
+<span id="userName"></span> | <span id="pointsTop"></span>
+</div>
+
+<div class="menu" onclick="toggleMenu(event)">
+☰
+<div class="dropdown" id="menuDropdown">
+<div onclick="irPara('home')">🏠 Início</div>
+<div onclick="irPara('loja')">💳 Comprar</div>
+<div onclick="irPara('compras')">🛒 Compras</div>
+<div id="btnAdmin" style="display:none" onclick="irPara('admin')">🛠 ADM</div>
+</div>
+</div>
+</div>
+
+<div class="container">
+
+<div id="home" class="page active">
+<div class="card">Bem vindo <span id="userNameHome"></span></div>
+<div class="card">Saldo: <b id="saldo"></b> | CC: <b id="ccCount"></b></div>
+</div>
+
+<div id="loja" class="page">
+<table>
+<thead>
+<tr><th>ID</th><th></th><th>Banco</th><th>Nível</th><th>Preço</th><th></th></tr>
+</thead>
+<tbody id="storeTable"></tbody>
+</table>
+</div>
+
+<div id="compras" class="page">
+<h3>Minhas Compras</h3>
+<ul id="listaCompras"></ul>
+</div>
+
+<!-- ADMIN -->
+<div id="admin" class="page">
+<div class="card">
+
+<h3>Painel ADM</h3>
+
+<h4>Criar Conta</h4>
+<input id="admUser" placeholder="Usuário">
+<input id="admPass" placeholder="Senha">
+<button onclick="criarConta()">Criar</button>
+
+<hr>
+
+<h4>Dar Pontos</h4>
+<input id="admNick" placeholder="Usuário">
+<input id="admPts" type="number" placeholder="Pontos">
+<button onclick="darPontos()">Enviar</button>
+
+<hr>
+
+<h4>Usuários</h4>
+<ul id="listaUsers"></ul>
+
+<hr>
+
+<h4>Log de Compras</h4>
+<ul id="logCompras"></ul>
+
+</div>
+</div>
+
+</div>
+</div>
+
+<!-- MODAL -->
+<div id="modalCompra">
+<div class="modal-box">
+<div class="modal-header">Confirmar compra</div>
+<div class="modal-body" id="modalInfo"></div>
+<div class="modal-footer">
+<button onclick="fecharModal()">Cancelar</button>
+<button onclick="confirmarCompra()">Confirmar</button>
+</div>
+</div>
+</div>
+
+<script>
+
+// STORAGE
+function salvar(){
+localStorage.setItem("users",JSON.stringify(users));
+localStorage.setItem("produtos",JSON.stringify(produtos));
+localStorage.setItem("logs",JSON.stringify(logs));
+}
+function carregar(){
+users=JSON.parse(localStorage.getItem("users"))||{};
+produtos=JSON.parse(localStorage.getItem("produtos"))||[];
+logs=JSON.parse(localStorage.getItem("logs"))||[];
+}
+
+// MENU
+function toggleMenu(e){
+e.stopPropagation();
+menuDropdown.classList.toggle("show");
+}
+document.addEventListener("click",()=>menuDropdown.classList.remove("show"));
+
+function irPara(p){
+document.querySelectorAll(".page").forEach(x=>x.classList.remove("active"));
+document.getElementById(p).classList.add("active");
+
+if(p==="loja") loadStore();
+if(p==="compras") carregarCompras();
+if(p==="admin") carregarAdmin();
+}
+
+// DATA
+let users={},produtos=[],logs=[];
+let currentUser=null;
+
+// LOGIN CORRIGIDO
+function login(){
+let u=inputUser.value.trim();
+let p=inputPass.value.trim();
+
+if(u==="admin" && p==="admin123"){
+if(!users["admin"]){
+users["admin"]={password:"admin123",points:9999,compras:[]};
+}
+currentUser="admin";
+btnAdmin.style.display="block";
+}else{
+if(!users[u]){
+alert("Usuário não existe");
+return;
+}
+if(users[u].password!==p){
+alert("Senha incorreta");
+return;
+}
+currentUser=u;
+}
+
+loginPage.style.display="none";
+app.style.display="block";
+
+userName.innerText=currentUser;
+userNameHome.innerText=currentUser;
+
+if(produtos.length===0) gerarProdutos();
+
+updateUI();
+salvar();
+}
+
+// UI
+function updateUI(){
+pointsTop.innerText=users[currentUser].points+" pts";
+saldo.innerText=users[currentUser].points;
+ccCount.innerText=produtos.length;
+}
+
+// PRODUTOS
+function gerarProdutos(){
+let bancos=["Nubank","Inter","Santander","Bradesco"];
+let niveis=["Gold","Platinum","Black"];
+
+for(let i=1;i<=100;i++){
+produtos.push({
+nome:"#CC"+i,
+status:Math.random()>0.3,
+banco:bancos[Math.floor(Math.random()*bancos.length)],
+nivel:niveis[Math.floor(Math.random()*niveis.length)],
+preco:Math.floor(Math.random()*80+20)
+});
+}
+}
+
+// LOJA
+function loadStore(){
+storeTable.innerHTML="";
+produtos.forEach(p=>{
+storeTable.innerHTML+=`
+<tr>
+<td>${p.nome}</td>
+<td><span class="status-dot ${p.status?'status-green':'status-red'}"></span></td>
+<td>${p.banco}</td>
+<td>${p.nivel}</td>
+<td>R$ ${p.preco}</td>
+<td><button class="buy-btn" onclick="abrirModalPorId('${p.nome}')">Comprar</button></td>
+</tr>`;
+});
+}
+
+// MODAL
+let produtoSelecionado;
+
+function abrirModalPorId(nome){
+let p=produtos.find(x=>x.nome===nome);
+produtoSelecionado=p;
+modalCompra.style.display="block";
+
+modalInfo.innerHTML=`
+Banco: ${p.banco}<br>
+Nível: ${p.nivel}<br>
+<span class="valor">R$ ${p.preco}</span>
+`;
+}
+
+// COMPRA
+function confirmarCompra(){
+let u=users[currentUser];
+
+if(u.points<produtoSelecionado.preco) return alert("Sem pontos");
+
+u.points-=produtoSelecionado.preco;
+u.compras.push(produtoSelecionado.nome);
+
+logs.push(currentUser+" comprou "+produtoSelecionado.nome);
+
+produtos=produtos.filter(x=>x.nome!==produtoSelecionado.nome);
+
+salvar();
+updateUI();
+loadStore();
+
+alert("Comprado!");
+fecharModal();
+}
+
+function fecharModal(){ modalCompra.style.display="none"; }
+
+// COMPRAS
+function carregarCompras(){
+listaCompras.innerHTML="";
+users[currentUser].compras.forEach(c=>{
+listaCompras.innerHTML+=`<li>${c}</li>`;
+});
+}
+
+// ADMIN
+function criarConta(){
+let u=admUser.value.trim();
+let p=admPass.value.trim();
+
+if(users[u]) return alert("Já existe");
+
+users[u]={password:p,points:0,compras:[]};
+
+salvar();
+alert("Conta criada (0 pontos)");
+}
+
+function darPontos(){
+let n=admNick.value;
+let pts=parseInt(admPts.value);
+
+if(!users[n]) return alert("Não existe");
+
+users[n].points+=pts;
+
+salvar();
+alert("Enviado");
+}
+
+function carregarAdmin(){
+listaUsers.innerHTML="";
+for(let u in users){
+if(u==="admin") continue;
+
+listaUsers.innerHTML+=`
+<li>${u} (${users[u].points})
+<button onclick="deletar('${u}')">❌</button>
+</li>`;
+}
+
+logCompras.innerHTML="";
+logs.forEach(l=>{
+logCompras.innerHTML+=`<li>${l}</li>`;
+});
+}
+
+function deletar(u){
+delete users[u];
+salvar();
+carregarAdmin();
+}
+
+// INIT
+carregar();
+
+</script>
+
+</body>
+</html>
